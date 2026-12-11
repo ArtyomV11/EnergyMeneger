@@ -1,0 +1,248 @@
+<div class="eyebrow">ПРОИЗВОДСТВО / МОНИТОРИНГ</div>
+<div class="title">
+  <h1>Оборудование</h1>
+  <div class="actions">
+    <button (click)="refresh()" [disabled]="busy">Обновить</button>
+    @if (api.owner) {
+      <button
+        class="primary"
+        (click)="create()"
+        [disabled]="busy || !availableWorkshops.length"
+      >
+        + Добавить
+      </button>
+    }
+  </div>
+</div>
+<div class="metrics">
+  <article class="dark">
+    <small>Мощность оборудования</small
+    ><strong>{{ total | number: "1.0-2" }} <em>кВт</em></strong>
+  </article>
+  <article>
+    <small>В работе</small
+    ><strong
+      >{{ enabled }} <em>из {{ equipment.length }}</em></strong
+    >
+  </article>
+  <article>
+    <small>Выключено</small><strong>{{ equipment.length - enabled }}</strong>
+  </article>
+</div>
+@if (error) {
+  <p role="alert" class="error">{{ error }}</p>
+}
+@if (notice) {
+  <p role="status" class="notice">{{ notice }}</p>
+}
+@if (draft; as d) {
+  <section>
+    <h2>{{ editId ? "Редактирование оборудования" : "Новое оборудование" }}</h2>
+    <form #f="ngForm" (ngSubmit)="save()">
+      <fieldset [disabled]="busy" class="grid">
+        <label
+          >Название<input
+            name="name"
+            [(ngModel)]="d.name"
+            required
+            maxlength="200"
+        /></label>
+        <label
+          >Цех<select
+            name="workshop"
+            [(ngModel)]="d.workshopId"
+            required
+            [disabled]="!!editId"
+          >
+            @for (w of availableWorkshops; track w.id) {
+              <option [ngValue]="w.id">{{ w.name }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Минимум, кВт<input
+            name="min"
+            type="number"
+            step="any"
+            min="0"
+            required
+            [(ngModel)]="d.minPowerKw"
+        /></label>
+        <label
+          >Максимум, кВт<input
+            name="max"
+            type="number"
+            step="any"
+            [min]="d.minPowerKw"
+            required
+            [(ngModel)]="d.maxPowerKw"
+        /></label>
+        <label
+          >Приоритет<select
+            name="priority"
+            [(ngModel)]="d.priority"
+            (ngModelChange)="
+              $event === 'Critical' && (d.allowAutoShutdown = false)
+            "
+          >
+            @for (p of ["Critical", "Important", "Secondary"]; track p) {
+              <option [value]="p">{{ labels[p] }}</option>
+            }
+          </select></label
+        >
+        <label class="check"
+          ><input
+            name="auto"
+            type="checkbox"
+            [(ngModel)]="d.allowAutoShutdown"
+            [disabled]="d.priority === 'Critical'"
+          />
+          Разрешить автоотключение</label
+        >
+      </fieldset>
+      @if (d.maxPowerKw < d.minPowerKw) {
+        <p class="error">Максимум должен быть не меньше минимума.</p>
+      }
+      <div class="actions">
+        <button
+          class="primary"
+          [disabled]="busy || f.invalid || !d.name.trim()"
+        >
+          Сохранить</button
+        ><button type="button" [disabled]="busy" (click)="draft = null">
+          Отмена
+        </button>
+      </div>
+    </form>
+  </section>
+}
+@if (detail; as d) {
+  <section>
+    <div class="title">
+      <h2>{{ d.name }}</h2>
+      <button (click)="detail = null">Закрыть</button>
+    </div>
+    <p>{{ d.workshopName }} · {{ labels[d.priority] }}</p>
+    <p>
+      Рабочий диапазон {{ d.minPowerKw }}–{{ d.maxPowerKw }} кВт. Автоотключение
+      {{ d.allowAutoShutdown ? "разрешено" : "запрещено" }}.
+    </p>
+    @if (api.owner) {
+      <button [disabled]="busy || d.isEnabled" (click)="remove(d)">
+        Удалить оборудование
+      </button>
+    }
+  </section>
+}
+<section>
+  <div class="toolbar">
+    <label
+      >Поиск<input
+        type="search"
+        placeholder="Название или цех"
+        [(ngModel)]="search"
+    /></label>
+    <label
+      >Цех<select [(ngModel)]="workshop">
+        <option [ngValue]="0">Все цехи</option>
+        @for (w of workshops; track w.id) {
+          <option [ngValue]="w.id">{{ w.name }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Состояние<select [(ngModel)]="state">
+        <option value="">Все состояния</option>
+        <option value="on">Включено</option>
+        <option value="off">Выключено</option>
+      </select></label
+    >
+    <div class="segment">
+      <button [class.selected]="!cards" (click)="cards = false">Таблица</button
+      ><button [class.selected]="cards" (click)="cards = true">Карточки</button>
+    </div>
+  </div>
+  <ng-template #actions let-e
+    ><div class="actions">
+      <button [disabled]="busy" (click)="open(e.id, false)">Подробнее</button>
+      @if (api.control) {
+        <button [disabled]="busy" (click)="toggle(e)">
+          {{ e.isEnabled ? "Выключить" : "Включить" }}
+        </button>
+      }
+      @if (api.owner) {
+        <button [disabled]="busy" (click)="open(e.id, true)">Изменить</button>
+      }
+    </div></ng-template
+  >
+  @if (!filtered.length) {
+    <p class="empty">{{ busy ? "Загрузка…" : "Оборудование не найдено." }}</p>
+  } @else if (cards) {
+    <div class="cards">
+      @for (e of filtered; track e.id) {
+        <article>
+          <small>{{ e.workshopName }}</small>
+          <h2>{{ e.name }}</h2>
+          <b>{{ e.currentPowerKw | number: "1.0-2" }} кВт</b>
+          <p>
+            {{ labels[e.priority] }} ·
+            {{ e.isEnabled ? "Включено" : "Выключено" }}
+          </p>
+          <ng-container
+            [ngTemplateOutlet]="actions"
+            [ngTemplateOutletContext]="{ $implicit: e }"
+          />
+        </article>
+      }
+    </div>
+  } @else {
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            @for (col of columns; track col.key) {
+              <th
+                [attr.aria-sort]="
+                  field === col.key
+                    ? direction === 1
+                      ? 'ascending'
+                      : 'descending'
+                    : 'none'
+                "
+              >
+                <button (click)="sort(col.key)">
+                  {{ col.title }}
+                  {{ field === col.key ? (direction === 1 ? "↑" : "↓") : "↕" }}
+                </button>
+              </th>
+            }
+            <th>Действия</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of filtered; track e.id) {
+            <tr>
+              <td>
+                <b>{{ e.name }}</b>
+              </td>
+              <td>{{ e.workshopName }}</td>
+              <td>{{ e.currentPowerKw | number: "1.0-2" }}</td>
+              <td>{{ labels[e.priority] }}</td>
+              <td>
+                <span class="pill" [class.on]="e.isEnabled">{{
+                  e.isEnabled ? "Включено" : "Выключено"
+                }}</span>
+              </td>
+              <td>
+                <ng-container
+                  [ngTemplateOutlet]="actions"
+                  [ngTemplateOutletContext]="{ $implicit: e }"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

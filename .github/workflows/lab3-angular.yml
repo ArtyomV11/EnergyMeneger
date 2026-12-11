@@ -1,0 +1,27 @@
+name: Angular client
+on:
+  push:
+    branches: [lab3-angular-backup]
+    paths: ['frontend/**', '.github/workflows/lab3-angular.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - name: Check login screen
+        run: |
+          python3 -m http.server 4200 --directory dist/plant/browser > /tmp/plant-http.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://localhost:4200/ >/dev/null && break; sleep 1; done
+          google-chrome --headless --disable-gpu --no-sandbox --virtual-time-budget=5000 --dump-dom http://localhost:4200/ > /tmp/plant-login.html
+          grep -F 'Вход в систему' /tmp/plant-login.html

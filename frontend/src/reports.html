@@ -1,0 +1,146 @@
+<div class="eyebrow">ПРОИЗВОДСТВО / АНАЛИТИКА</div>
+<div class="title">
+  <h1>Отчёты</h1>
+  <button [disabled]="busy" (click)="load()">Обновить сводку</button>
+</div>
+@if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+}
+@if (summary; as s) {
+  <h2>{{ s.factoryName }}</h2>
+  <div class="metrics">
+    <article class="dark">
+      <small>Потребление завода</small
+      ><strong>{{ s.currentPowerKw | number: "1.0-2" }} <em>кВт</em></strong>
+    </article>
+    <article>
+      <small>Лимит подстанции</small
+      ><strong>{{ s.powerLimitKw }} <em>кВт</em></strong>
+    </article>
+    <article>
+      <small>Превышение</small
+      ><strong>{{ s.excessKw | number: "1.0-2" }} <em>кВт</em></strong>
+    </article>
+  </div>
+  @if (s.lastObservedAt) {
+    <p>
+      Последнее измерение {{ s.lastObservedAt | date: "dd.MM.yyyy HH:mm:ss" }}
+    </p>
+  }
+  <section>
+    <h2>Потребление за период</h2>
+    <form (ngSubmit)="report(1)">
+      <fieldset class="grid" [disabled]="busy">
+        <label
+          >Уровень<select
+            name="scope"
+            [(ngModel)]="scope"
+            (ngModelChange)="chooseScope()"
+          >
+            <option value="factory">Завод</option>
+            <option value="workshop">Цех</option>
+            <option value="equipment">Оборудование</option>
+          </select></label
+        >
+        <label
+          >Объект<select
+            name="object"
+            [(ngModel)]="objectId"
+            (ngModelChange)="reset()"
+          >
+            @for (o of objects; track o.id) {
+              <option [ngValue]="o.id">{{ o.name }}</option>
+            }
+          </select></label
+        >
+        <label
+          >С (местное время)<input
+            required
+            type="datetime-local"
+            name="from"
+            [(ngModel)]="from"
+            (ngModelChange)="reset()"
+        /></label>
+        <label
+          >По (местное время)<input
+            required
+            type="datetime-local"
+            name="to"
+            [(ngModel)]="to"
+            (ngModelChange)="reset()"
+        /></label>
+      </fieldset>
+      @if (periodError) {
+        <p class="error">{{ periodError }}</p>
+      }
+      <button class="primary" [disabled]="busy || !!periodError || !objectId">
+        Сформировать отчёт
+      </button>
+    </form>
+  </section>
+}
+@if (stats; as r) {
+  <section>
+    <h2>Статистика</h2>
+    <dl>
+      <dt>Энергия за период</dt>
+      <dd>{{ r.energyKwh | number: "1.0-3" }} кВт·ч</dd>
+      <dt>Средняя мощность, кВт</dt>
+      <dd>{{ (r.averagePowerKw | number: "1.0-3") ?? "—" }}</dd>
+      <dt>Минимум / максимум, кВт</dt>
+      <dd>
+        {{ (r.minimumPowerKw | number: "1.0-3") ?? "—" }} /
+        {{ (r.maximumPowerKw | number: "1.0-3") ?? "—" }}
+      </dd>
+      <dt>Время с измерениями, с</dt>
+      <dd>{{ r.coveredSeconds | number: "1.0-1" }}</dd>
+      <dt>Время без измерений, с</dt>
+      <dd>{{ r.missingSeconds | number: "1.0-1" }}</dd>
+    </dl>
+  </section>
+  @if (scope !== "factory") {
+    <section class="scroll">
+      <h2>История измерений</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Объект</th>
+            <th>Начало</th>
+            <th>Конец</th>
+            <th>Мощность, кВт</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of history; track p.id) {
+            <tr>
+              <td>{{ p.objectName }}</td>
+              <td>{{ p.recordedAt | date: "dd.MM.yyyy HH:mm:ss" }}</td>
+              <td>
+                {{
+                  (p.endedAt | date: "dd.MM.yyyy HH:mm:ss") ||
+                    "Открытый интервал"
+                }}
+              </td>
+              <td>{{ p.powerKw | number: "1.0-3" }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4">За этот период записей нет.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="pager">
+        <button [disabled]="busy || page === 1" (click)="report(page - 1)">
+          Назад</button
+        ><span>Страница {{ page }}</span
+        ><button
+          [disabled]="busy || history.length < size"
+          (click)="report(page + 1)"
+        >
+          Далее
+        </button>
+      </div>
+    </section>
+  }
+}
