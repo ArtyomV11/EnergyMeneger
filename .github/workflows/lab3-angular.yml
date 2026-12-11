@@ -8,7 +8,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: plant_ci
+          POSTGRES_PASSWORD: local_ci_database
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: frontend
@@ -17,11 +25,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - name: Check login screen
+      - name: Check roles with the API and an isolated database
+        env:
+          ConnectionStrings__Database: Host=localhost;Database=plant_ci;Username=postgres;Password=local_ci_database
+          Bootstrap__Login: owner
         run: |
-          python3 -m http.server 4200 --directory dist/plant/browser > /tmp/plant-http.log 2>&1 &
-          for i in {1..20}; do curl -fsS http://localhost:4200/ >/dev/null && break; sleep 1; done
-          google-chrome --headless --disable-gpu --no-sandbox --virtual-time-budget=5000 --dump-dom http://localhost:4200/ > /tmp/plant-login.html
-          grep -F 'Вход в систему' /tmp/plant-login.html
+          export Jwt__Key="$(openssl rand -hex 32)"
+          export Bootstrap__Password="$(openssl rand -hex 16)"
+          export Bootstrap__ForemanPassword="$(openssl rand -hex 16)"
+          export Bootstrap__WorkerPassword="$(openssl rand -hex 16)"
+          dotnet dev-certs https
+          dotnet run --project ../EnergyMeneger.csproj -- --initialize
+          dotnet run --no-build --project ../EnergyMeneger.csproj --launch-profile EnergyMeneger > /tmp/plant-api.log 2>&1 &
+          npm start > /tmp/plant-ui.log 2>&1 &
+          for i in {1..90}; do
+            if curl -kfsS https://localhost:7080/swagger/v1/swagger.json >/dev/null && curl -fsS http://localhost:4200/ >/dev/null; then break; fi
+            sleep 1
+          done
+          npm install --prefix "$RUNNER_TEMP/plant-browser" playwright-core@1.55.0 --no-audit --no-fund
+          NODE_PATH="$RUNNER_TEMP/plant-browser/node_modules" node checks/browser.cjs
