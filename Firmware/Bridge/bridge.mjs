@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import {configureLocalHttps} from './localhost.mjs';
+import {loadProfile, saveProfile, forgetProfile} from './profile.mjs';
 import { isIPv4 } from 'node:net';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
@@ -54,6 +55,11 @@ export function monitor(id, name, control) {
 }
 
 async function main() {
+  if (process.argv.includes('--forget')) {
+    forgetProfile();
+    console.log('Локальный профиль X16 удалён.');
+    return;
+  }
   configureLocalHttps();
   const base = 'https://localhost:7080/api';
   console.log('Проверяю API EnergyMeneger на порту 7080…');
@@ -80,15 +86,29 @@ async function main() {
   terminal.on('close', () => { quit = true; });
   try {
     console.log('Energy X16 • Цех №3 • Реле 1');
-    const ip = (await terminal.question('IP платы без http:// → ')).trim();
-    control = relay(ip, (await secret('KEY платы (ввод скрыт) → ')).trim());
+    let profile = null;
+    try { profile = loadProfile(); } catch { console.warn('Профиль недоступен. Введи данные заново.'); }
+    if (profile) {
+      const answer = await terminal.question('Профиль ' + profile.login + ' / ' + profile.ip + '. Enter — использовать, N — заново, D — удалить → ');
+      if (answer.trim().toUpperCase() === 'D') forgetProfile();
+      if (answer.trim()) profile = null;
+    }
+    const ip = profile?.ip ?? (await terminal.question('IP платы без http:// → ')).trim();
+    const key = profile?.key ?? (await secret('KEY платы (ввод скрыт) → ')).trim();
+    control = relay(ip, key);
     if (await control('STATUS') !== 'OFF') throw Error('Сначала введи STOP в мониторе порта');
-    const login = await terminal.question('Логин EnergyMeneger → ');
-    const password = await secret('Пароль EnergyMeneger (ввод скрыт) → ');
+    const login = profile?.login ?? await terminal.question('Логин EnergyMeneger → ');
+    const password = profile?.password ?? await secret('Пароль EnergyMeneger (ввод скрыт) → ');
     const {accessToken} = JSON.parse(await request(base + '/auth/login', {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({login,password})
     }, 10000));
     if (!accessToken) throw Error('Нет токена API');
+    if (!profile && (await terminal.question('Сохранить IP, KEY, логин и пароль для этой учётной записи Windows? [y/N] → ')).trim().toLowerCase() === 'y') {
+      try {
+        saveProfile({ip,key,login,password});
+        console.log('Профиль сохранён через Windows DPAPI.');
+      } catch { console.warn('Профиль не сохранён. Продолжаем без сохранения.'); }
+    }
     const get = async (path, timeout) => JSON.parse(await request(base + '/equipment' + path,
       {headers:{Authorization:'Bearer ' + accessToken}}, timeout));
     const list = await get('?workshopId=3', 8000);

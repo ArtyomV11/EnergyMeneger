@@ -2,7 +2,11 @@ import {spawn} from 'node:child_process';
 import {configureLocalHttps} from './localhost.mjs';
 import {setTimeout as wait} from 'node:timers/promises';
 import {join} from 'node:path';
-const root = String.raw`C:\diplom\EnergyMeneger-lab3-angular-backup`;
+import {existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+const installed = String.raw`C:\diplom\EnergyMeneger-lab3-angular-backup`;
+const root = process.env.ENERGY_ROOT || (existsSync(join(installed,'EnergyMeneger.csproj'))
+  ? installed : fileURLToPath(new URL('../../', import.meta.url)));
 const children = [];
 let stopping = false;
 function shutdown(){
