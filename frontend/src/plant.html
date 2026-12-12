@@ -1,0 +1,32 @@
+@if(error){<p class="error" role="alert">{{error}}</p>}
+@if(!detail){
+  <h1>Обзор завода</h1>
+  @if(loaded){
+    <section class="plant-load">
+      <div><small>{{api.owner ? 'Суммарная мощность завода' : 'Мощность доступного цеха'}}</small>
+      <strong>{{total | number:'1.0-2'}} <em>кВт</em></strong></div>
+      <div><span>Лимит {{limit | number:'1.0-2'}} кВт</span><progress aria-label="Загрузка по мощности" [value]="total" [max]="limit || 1"></progress></div>
+    </section>
+    <h2>Производственные цеха</h2>
+    <div class="plant-shops">
+      @for(w of workshops; track w.id){
+        <a class="shop" [routerLink]="['/plant',w.id]">
+          <div class="shop-top"><small>{{w.simulationType==='Virtual'?'Виртуальный цех':'Управляемое оборудование'}}</small><span aria-hidden="true">↗</span></div>
+          <h2>{{w.name}}</h2><strong>{{w.currentPowerKw | number:'1.0-2'}} <em>кВт</em></strong>
+          <progress aria-label="Загрузка цеха" [value]="w.currentPowerKw" [max]="w.powerLimitKw"></progress>
+          <small>Лимит {{w.powerLimitKw}} кВт</small>
+        </a>
+      } @empty {<p>Нет доступных цехов.</p>}
+    </div>
+  } @else if(!error){<p>Загрузка цехов…</p>}
+} @else {
+  <a class="back" routerLink="/plant">← Обзор завода</a>
+  @if(selected; as w){
+    <h1>{{w.name}}</h1>
+    @if(w.simulationType==='Virtual'){
+      <section class="plant-load"><div><small>Потребление виртуального цеха</small><strong>{{w.currentPowerKw | number:'1.0-2'}} <em>кВт</em></strong></div>
+        <div><span>Лимит {{w.powerLimitKw}} кВт</span><progress aria-label="Загрузка цеха" [value]="w.currentPowerKw" [max]="w.powerLimitKw"></progress></div></section>
+      <section><h2>Параметры моделирования</h2><p>Мощность цеха моделируется суммарно в диапазоне {{w.minPowerKw}}–{{w.maxPowerKw}} кВт.</p></section>
+    } @else {<plant-inventory [workshopId]="w.id"/>}
+  } @else if(!error){<p>Загрузка цеха…</p>}
+}
